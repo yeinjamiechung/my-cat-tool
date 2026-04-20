@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <title>나의 CAT 툴</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Segoe UI', sans-serif; background: #f0f2f5; color: #1a1a1a; }
+
+    /* ── 헤더 ── */
+    .header {
+      background: #1e40af; color: white;
+      padding: 14px 24px; display: flex; align-items: center; gap: 20px;
+    }
+    .header h1 { font-size: 16px; font-weight: 600; flex: 1; }
+    .progress-wrap { display: flex; align-items: center; gap: 10px; }
+    .progress-bar { width: 160px; height: 6px; background: rgba(255,255,255,0.25); border-radius: 3px; overflow: hidden; }
+    .progress-fill { height: 100%; background: #60a5fa; border-radius: 3px; transition: width 0.3s; width: 0%; }
+    .progress-text { font-size: 12px; opacity: 0.85; white-space: nowrap; }
+
+    /* ── 입력 화면 ── */
+    .import-screen { max-width: 600px; margin: 60px auto; text-align: center; padding: 0 20px; }
+    .import-screen h2 { font-size: 20px; margin-bottom: 8px; color: #1e40af; }
+    .import-screen p  { font-size: 14px; color: #666; margin-bottom: 24px; }
+    .import-box { border: 2px dashed #93c5fd; border-radius: 12px; padding: 28px; background: white; }
+    .import-box textarea { width: 100%; height: 150px; border: 1px solid #e5e7eb; border-radius: 8px; padding: 12px; font-size: 14px; font-family: inherit; resize: none; line-height: 1.7; }
+    .import-box textarea:focus { outline: none; border-color: #3b82f6; }
+    .btn-start { width: 100%; padding: 12px; background: #1e40af; color: white; border: none; border-radius: 8px; font-size: 15px; font-weight: 600; cursor: pointer; margin-top: 12px; }
+    .btn-start:hover { background: #1d4ed8; }
+
+    /* ── 메인 레이아웃 (에디터 + 사이드패널) ── */
+    .main-layout { display: none; height: calc(100vh - 52px); }
+    .editor-col { flex: 1; overflow-y: auto; padding: 20px; }
+    .side-col { width: 300px; background: white; border-left: 1px solid #e5e7eb; overflow-y: auto; display: flex; flex-direction: column; }
+
+    /* ── 컬럼 헤더 ── */
+    .col-headers { display: grid; grid-template-columns: 36px 1fr 1fr 88px; gap: 8px; padding: 0 4px 8px; font-size: 11px; font-weight: 600; color: #6b7280; text-transform: uppercase; letter-spacing: 0.06em; }
+
+    /* ── 세그먼트 ── */
+    .segment { display: grid; grid-template-columns: 36px 1fr 1fr 88px; gap: 8px; background: white; border: 1px solid #e5e7eb; border-radius: 10px; padding: 10px 8px; margin-bottom: 8px; align-items: start; transition: border-color 0.15s; cursor: pointer; }
+    .segment:focus-within, .segment.active { border-color: #3b82f6; }
+    .segment.done { border-color: #86efac; background: #f0fdf4; }
+    .seg-num { font-size: 11px; color: #9ca3af; text-align: center; padding-top: 10px; }
+    .seg-source { font-size: 13px; line-height: 1.7; color: #374151; padding: 8px 6px; border-right: 1px solid #f3f4f6; }
+    .seg-source mark { background: #fef08a; border-radius: 2px; padding: 0 1px; }
+    .seg-target textarea { width: 100%; border: none; background: transparent; font-size: 13px; line-height: 1.7; font-family: inherit; resize: none; padding: 8px 6px; color: #1a1a1a; min-height: 44px; }
+    .seg-target textarea:focus { outline: none; }
+    .segment.done .seg-target textarea { color: #166534; }
+    .seg-actions { display: flex; flex-direction: column; gap: 5px; padding-top: 4px; }
+    .btn-confirm { padding: 5px 8px; border-radius: 6px; font-size: 11px; font-weight: 500; cursor: pointer; border: 1px solid #d1d5db; background: white; color: #374151; transition: all 0.15s; }
+    .btn-confirm:hover { background: #f3f4f6; }
+    .btn-confirm.confirmed { background: #16a34a; color: white; border-color: #16a34a; }
+    .seg-status { font-size: 10px; text-align: center; color: #9ca3af; }
+    .segment.done .seg-status { color: #16a34a; font-weight: 500; }
+
+    /* ── 사이드 패널 ── */
+    .side-tabs { display: flex; border-bottom: 1px solid #e5e7eb; }
+    .side-tab { flex: 1; padding: 10px; font-size: 12px; font-weight: 500; text-align: center; cursor: pointer; color: #6b7280; border-bottom: 2px solid transparent; transition: all 0.15s; }
+    .side-tab.active { color: #1e40af; border-bottom-color: #1e40af; }
+    .side-body { padding: 14px; flex: 1; overflow-y: auto; }
+    .side-section-title { font-size: 10px; font-weight: 600; color: #9ca3af; text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 10px; }
+
+    /* TM 카드 */
+    .tm-card { border: 1px solid #e5e7eb; border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; cursor: pointer; transition: border-color 0.15s; }
+    .tm-card:hover { border-color: #3b82f6; background: #eff6ff; }
+    .tm-match-rate { font-size: 11px; font-weight: 600; margin-bottom: 4px; }
+    .tm-match-rate.high { color: #16a34a; }
+    .tm-match-rate.mid  { color: #d97706; }
+    .tm-match-rate.low  { color: #6b7280; }
+    .tm-src { font-size: 12px; color: #6b7280; margin-bottom: 4px; line-height: 1.5; }
+    .tm-tgt { font-size: 13px; color: #1a1a1a; line-height: 1.5; font-weight: 500; }
+    .tm-apply-hint { font-size: 10px; color: #93c5fd; margin-top: 4px; }
+    .no-match { font-size: 13px; color: #9ca3af; text-align: center; padding: 24px 0; }
+
+    /* TB(용어집) */
+    .tb-add { display: flex; gap: 6px; margin-bottom: 14px; }
+    .tb-add input { flex: 1; border: 1px solid #e5e7eb; border-radius: 6px; padding: 6px 10px; font-size: 12px; font-family: inherit; }
+    .tb-add input:focus { outline: none; border-color: #3b82f6; }
+    .tb-add button { padding: 6px 10px; background: #1e40af; color: white; border: none; border-radius: 6px; font-size: 12px; cursor: pointer; white-space: nowrap; }
+    .tb-row { display: flex; align-items: center; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid #f3f4f6; font-size: 13px; }
+    .tb-src { color: #374151; }
+    .tb-arrow { color: #d1d5db; margin: 0 6px; }
+    .tb-tgt { color: #1e40af; font-weight: 500; flex: 1; }
+    .tb-del { color: #d1d5db; cursor: pointer; font-size: 14px; padding: 0 4px; }
+    .tb-del:hover { color: #ef4444; }
+    .tb-empty { font-size: 13px; color: #9ca3af; text-align: center; padding: 20px 0; }
+
+    /* ── 하단 툴바 ── */
+    .bottom-bar { display: none; background: white; border-top: 1px solid #e5e7eb; padding: 10px 24px; gap: 10px; align-items: center; }
+    .btn { padding: 8px 16px; border-radius: 8px; font-size: 13px; font-weight: 500; cursor: pointer; border: none; }
+    .btn-blue  { background: #1e40af; color: white; }
+    .btn-gray  { background: #e5e7eb; color: #374151; }
+    .btn-green { background: #16a34a; color: white; }
+    .save-status { margin-left: auto; font-size: 12px; color: #9ca3af; }
+  </style>
+</head>
+<body>
+
+<!-- 헤더 -->
+<div class="header">
+  <h1>나의 CAT 툴</h1>
+  <div class="progress-wrap">
+    <div class="progress-bar"><div class="progress-fill" id="progress-fill"></div></div>
+    <span class="progress-text" id="progress-text">세그먼트 0 / 0</span>
+  </div>
+</div>
+
+<!-- 입력 화면 -->
+<div class="import-screen" id="import-screen">
+  <h2>번역 시작하기</h2>
+  <p>번역할 원문을 붙여넣으세요. 문장 단위로 자동으로 나눠드려요.</p>
+  <div class="import-box">
+    <textarea id="import-text" placeholder="여기에 원문을 붙여넣으세요..."></textarea>
+  </div>
+  <button class="btn-start" onclick="startTranslation()">번역 시작 →</button>
+</div>
+
+<!-- 메인 레이아웃 -->
+<div class="main-layout" id="main-layout" style="display:none; flex-direction:row;">
+  <!-- 왼쪽: 에디터 -->
+  <div class="editor-col" id="editor-col">
+    <div class="col-headers">
+      <div></div><div>원문</div><div>번역문</div><div>상태</div>
+    </div>
+    <div id="segments-container"></div>
+  </div>
+
+  <!-- 오른쪽: 사이드 패널 -->
+  <div class="side-col">
+    <div class="side-tabs">
+      <div class="side-tab active" id="tab-tm" onclick="switchTab('tm')">번역 메모리</div>
+      <div class="side-tab" id="tab-tb" onclick="switchTab('tb')">용어집 TB</div>
+    </div>
+
+    <!-- TM 패널 -->
+    <div class="side-body" id="panel-tm">
+      <div class="side-section-title">유사 번역 제안</div>
+      <div id="tm-results"><div class="no-match">세그먼트를 선택하면<br>유사 번역을 찾아드려요</div></div>
+    </div>
+
+    <!-- TB 패널 -->
+    <div class="side-body" id="panel-tb" style="display:none">
+      <div class="side-section-title">용어 추가</div>
+      <div class="tb-add">
+        <input id="tb-src" placeholder="원어 (예: AI)">
+        <input id="tb-tgt" placeholder="번역어 (예: 인공지능)">
+        <button onclick="addTerm()">추가</button>
+      </div>
+      <div class="side-section-title">등록된 용어</div>
+      <div id="tb-list"></div>
+    </div>
+  </div>
+</div>
+
+<!-- 하단 툴바 -->
+<div class="bottom-bar" id="bottom-bar">
+  <button class="btn btn-blue" onclick="newProject()">새 번역</button>
+  <button class="btn btn-gray" onclick="saveAll()">💾 저장</button>
+  <button class="btn btn-green" onclick="exportResult()">⬇ 내보내기</button>
+  <span class="save-status" id="save-status"></span>
+</div>
+
+<script>
+  // ── 데이터 ──
+  let segments   = [];   // 현재 세그먼트 목록
+  let tmMemory   = JSON.parse(localStorage.getItem('cat_tm')   || '[]');  // 번역 메모리
+  let tbGlossary = JSON.parse(localStorage.getItem('cat_tb')   || '[]');  // 용어집
+  let activeIdx  = -1;   // 현재 선택된 세그먼트
+
+  // ── 문장 분리 ──
+  function splitSentences(text) {
+    const lines = text.split('\n').filter(l => l.trim());
+    const result = [];
+    lines.forEach(line => {
+      const sents = line.match(/[^.!?。！？]+[.!?。！？]*/g) || [line];
+      sents.forEach(s => { if (s.trim().length > 1) result.push(s.trim()); });
+    });
+    return result;
+  }
+
+  // ── 유사도 계산 (0~100) ──
+  // 두 문자열이 얼마나 비슷한지 글자 단위로 비교
+  function calcSimilarity(a, b) {
+    if (!a || !b) return 0;
+    a = a.toLowerCase(); b = b.toLowerCase();
+    if (a === b) return 100;
+    const setA = new Set(a.split(''));
+    const setB = new Set(b.split(''));
+    const inter = [...setA].filter(c => setB.has(c)).length;
+    const union = new Set([...setA, ...setB]).size;
+    return Math.round(inter / union * 100);
+  }
+
+  // ── TM 검색 ──
+  function searchTM(sourceText) {
+    return tmMemory
+      .map(entry => ({ ...entry, score: calcSimilarity(entry.source, sourceText) }))
+      .filter(e => e.score >= 30)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 5);
+  }
+
+  // ── 용어집: 원문에서 등록 용어 하이라이트 ──
+  function highlightTerms(text) {
+    let result = text;
+    tbGlossary.forEach(term => {
+      if (!term.src) return;
+      // 대소문자 구분 없이 찾아서 노란색 mark 처리
+      const regex = new RegExp(term.src.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
+      result = result.replace(regex, `<mark>$&</mark>`);
+    });
+    return result;
+  }
+
+  // ── 번역 시작 ──
+  function startTranslation() {
+    const text = document.getElementById('import-text').value.trim();
+    if (!text) { alert('번역할 텍스트를 입력해 주세요.'); return; }
+
+    segments = splitSentences(text).map((s, i) => ({
+      id: i, source: s, target: '', confirmed: false
+    }));
+
+    renderSegments();
+    document.getElementById('import-screen').style.display = 'none';
+    document.getElementById('main-layout').style.display = 'flex';
+    document.getElementById('bottom-bar').style.display = 'flex';
+    updateProgress();
+  }
+
+  // ── 세그먼트 렌더링 ──
+  function renderSegments() {
+    const container = document.getElementById('segments-container');
+    container.innerHTML = '';
+    segments.forEach((seg, i) => {
+      const div = document.createElement('div');
+      div.className = 'segment' + (seg.confirmed ? ' done' : '') + (i === activeIdx ? ' active' : '');
+      div.id = 'seg-' + i;
+      div.onclick = () => selectSegment(i);
+
+      div.innerHTML = `
+        <div class="seg-num">${i + 1}</div>
+        <div class="seg-source">${highlightTerms(seg.source)}</div>
+        <div class="seg-target">
+          <textarea
+            placeholder="번역 입력..."
+            onInput="onTargetInput(${i}, this.value)"
+            onKeyDown="onKeyDown(event, ${i})"
+          >${seg.target}</textarea>
+        </div>
+        <div class="seg-actions">
+          <button class="btn-confirm ${seg.confirmed ? 'confirmed' : ''}"
+            onclick="event.stopPropagation(); toggleConfirm(${i})">
+            ${seg.confirmed ? '✓ 완료' : '확정'}
+          </button>
+          <div class="seg-status">${seg.confirmed ? '완료' : '미완료'}</div>
+        </div>`;
+      container.appendChild(div);
+    });
+  }
+
+  // ── 세그먼트 선택 → TM 검색 ──
+  function selectSegment(i) {
+    activeIdx = i;
+
+    // active 스타일 갱신
+    document.querySelectorAll('.segment').forEach((el, idx) => {
+      el.classList.toggle('active', idx === i);
+    });
+
+    // TM 결과 표시
+    const matches = searchTM(segments[i].source);
+    const tmDiv = document.getElementById('tm-results');
+
+    if (matches.length === 0) {
+      tmDiv.innerHTML = '<div class="no-match">일치하는 번역 메모리가<br>없습니다</div>';
+      return;
+    }
+
+    tmDiv.innerHTML = matches.map((m, idx) => {
+      const rateClass = m.score >= 75 ? 'high' : m.score >= 50 ? 'mid' : 'low';
+      return `
+        <div class="tm-card" onclick="applyTM(${i}, '${m.target.replace(/'/g, "\\'")}')">
+          <div class="tm-match-rate ${rateClass}">${m.score}% 일치</div>
+          <div class="tm-src">${m.source}</div>
+          <div class="tm-tgt">${m.target}</div>
+          <div class="tm-apply-hint">클릭하면 번역문에 적용돼요</div>
+        </div>`;
+    }).join('');
+  }
+
+  // ── TM 적용 ──
+  function applyTM(i, text) {
+    segments[i].target = text;
+    const textarea = document.querySelector(`#seg-${i} textarea`);
+    if (textarea) { textarea.value = text; textarea.focus(); }
+  }
+
+  // ── 번역문 입력 ──
+  function onTargetInput(i, value) {
+    segments[i].target = value;
+    const textarea = document.querySelector(`#seg-${i} textarea`);
+    if (textarea) { textarea.style.height = 'auto'; textarea.style.height = textarea.scrollHeight + 'px'; }
+    updateProgress();
+  }
+
+  // ── 단축키: Ctrl+Enter 확정, Tab 다음 이동 ──
+  function onKeyDown(e, i) {
+    if (e.ctrlKey && e.key === 'Enter') {
+      e.preventDefault();
+      toggleConfirm(i);
+      const next = document.querySelector(`#seg-${i+1} textarea`);
+      if (next) { next.focus(); selectSegment(i+1); }
+    }
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      const next = document.querySelector(`#seg-${i+1} textarea`);
+      if (next) { next.focus(); selectSegment(i+1); }
+    }
+  }
+
+  // ── 확정 → TM에 저장 ──
+  function toggleConfirm(i) {
+    if (!segments[i].target.trim()) { alert('번역문을 먼저 입력해 주세요.'); return; }
+    segments[i].confirmed = !segments[i].confirmed;
+
+    if (segments[i].confirmed) {
+      // TM에 추가 (중복 제거)
+      tmMemory = tmMemory.filter(e => e.source !== segments[i].source);
+      tmMemory.unshift({ source: segments[i].source, target: segments[i].target });
+      if (tmMemory.length > 200) tmMemory.pop();   // 최대 200개 보관
+      localStorage.setItem('cat_tm', JSON.stringify(tmMemory));
+    }
+
+    const segDiv = document.getElementById('seg-' + i);
+    const btn    = segDiv.querySelector('.btn-confirm');
+    const status = segDiv.querySelector('.seg-status');
+    if (segments[i].confirmed) {
+      segDiv.classList.add('done');
+      btn.classList.add('confirmed'); btn.textContent = '✓ 완료';
+      status.textContent = '완료';
+    } else {
+      segDiv.classList.remove('done');
+      btn.classList.remove('confirmed'); btn.textContent = '확정';
+      status.textContent = '미완료';
+    }
+    updateProgress();
+  }
+
+  // ── 진행률 ──
+  function updateProgress() {
+    const total = segments.length;
+    const done  = segments.filter(s => s.confirmed).length;
+    const pct   = total === 0 ? 0 : Math.round(done / total * 100);
+    document.getElementById('progress-fill').style.width = pct + '%';
+    document.getElementById('progress-text').textContent = `완료 ${done} / ${total} (${pct}%)`;
+  }
+
+  // ── 탭 전환 (TM / TB) ──
+  function switchTab(tab) {
+    document.getElementById('panel-tm').style.display = tab === 'tm' ? 'block' : 'none';
+    document.getElementById('panel-tb').style.display = tab === 'tb' ? 'block' : 'none';
+    document.getElementById('tab-tm').classList.toggle('active', tab === 'tm');
+    document.getElementById('tab-tb').classList.toggle('active', tab === 'tb');
+    if (tab === 'tb') renderTB();
+  }
+
+  // ── 용어 추가 ──
+  function addTerm() {
+    const src = document.getElementById('tb-src').value.trim();
+    const tgt = document.getElementById('tb-tgt').value.trim();
+    if (!src || !tgt) { alert('원어와 번역어를 모두 입력해 주세요.'); return; }
+    tbGlossary.push({ src, tgt });
+    localStorage.setItem('cat_tb', JSON.stringify(tbGlossary));
+    document.getElementById('tb-src').value = '';
+    document.getElementById('tb-tgt').value = '';
+    renderTB();
+    renderSegments();  // 하이라이트 갱신
+  }
+
+  // ── 용어집 렌더링 ──
+  function renderTB() {
+    const div = document.getElementById('tb-list');
+    if (tbGlossary.length === 0) {
+      div.innerHTML = '<div class="tb-empty">등록된 용어가 없습니다</div>'; return;
+    }
+    div.innerHTML = tbGlossary.map((t, i) => `
+      <div class="tb-row">
+        <span class="tb-src">${t.src}</span>
+        <span class="tb-arrow">→</span>
+        <span class="tb-tgt">${t.tgt}</span>
+        <span class="tb-del" onclick="deleteTerm(${i})">✕</span>
+      </div>`).join('');
+  }
+
+  // ── 용어 삭제 ──
+  function deleteTerm(i) {
+    tbGlossary.splice(i, 1);
+    localStorage.setItem('cat_tb', JSON.stringify(tbGlossary));
+    renderTB(); renderSegments();
+  }
+
+  // ── 저장 ──
+  function saveAll() {
+    localStorage.setItem('cat_segments', JSON.stringify(segments));
+    const el = document.getElementById('save-status');
+    el.textContent = '저장 완료 ✓';
+    setTimeout(() => el.textContent = '', 2000);
+  }
+
+  // ── 내보내기 ──
+  function exportResult() {
+    const lines = segments.map((s, i) =>
+      `[${i+1}] 원문: ${s.source}\n     번역: ${s.target || '(미번역)'}`
+    ).join('\n\n');
+    const blob = new Blob([lines], { type: 'text/plain;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = 'translation.txt'; a.click();
+  }
+
+  // ── 새 번역 ──
+  function newProject() {
+    if (confirm('현재 번역을 저장하고 새로 시작할까요?')) {
+      saveAll(); segments = [];
+      document.getElementById('import-text').value = '';
+      document.getElementById('main-layout').style.display = 'none';
+      document.getElementById('bottom-bar').style.display = 'none';
+      document.getElementById('import-screen').style.display = 'block';
+      updateProgress();
+    }
+  }
+
+  // ── 페이지 로드 시 이전 데이터 복원 ──
+  window.addEventListener('load', () => {
+    renderTB();
+    const saved = localStorage.getItem('cat_segments');
+    if (saved) {
+      const data = JSON.parse(saved);
+      if (data.length > 0 && confirm('이전에 저장한 번역이 있어요. 이어서 하시겠어요?')) {
+        segments = data;
+        renderSegments();
+        document.getElementById('import-screen').style.display = 'none';
+        document.getElementById('main-layout').style.display = 'flex';
+        document.getElementById('bottom-bar').style.display = 'flex';
+        updateProgress();
+      }
+    }
+  });
+</script>
+</body>
+</html>
